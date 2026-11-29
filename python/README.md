@@ -7,7 +7,7 @@ uv init
 ## Run
 
 ```bash
-uv run python index.py
+uv run python main.py
 ```
 
 ## Format
