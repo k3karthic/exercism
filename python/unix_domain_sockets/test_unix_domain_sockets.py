@@ -1,25 +1,15 @@
 from __future__ import annotations
 
 import asyncio
-import importlib.util
-import sys
 import tempfile
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from test_util import load_module
+
 UDS_DIR = Path(__file__).resolve().parent
-
-
-def load_module(name: str, path: Path) -> Any:
-    spec = importlib.util.spec_from_file_location(name, path)
-    assert spec is not None
-    assert spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
 
 
 server: Any = load_module("uds_server_test", UDS_DIR / "server.py")
@@ -106,8 +96,8 @@ async def test_handle_client_ignores_invalid_request_payload() -> None:
 
     await service._handle_client(FakeReader(b"not-a-number:invalid"), writer)
 
-    assert writer.buffer == b""
     assert writer.closed
+    assert writer.buffer == b""
 
 
 def test_verify_socket_permissions_rejects_loose_permissions(tmp_path: Path) -> None:

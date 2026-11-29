@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import importlib.util
 import queue as std_queue
 import sys
 from multiprocessing import shared_memory
@@ -9,19 +8,11 @@ from typing import Any
 
 import pytest
 
+from test_util import load_module
+
 PARALLELISM_DIR = Path(__file__).resolve().parent
 if str(PARALLELISM_DIR) not in sys.path:
     sys.path.insert(0, str(PARALLELISM_DIR))
-
-
-def load_module(name: str, path: Path) -> Any:
-    spec = importlib.util.spec_from_file_location(name, path)
-    assert spec is not None
-    assert spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
 
 
 queue_module: Any = load_module("parallelism_queue_test", PARALLELISM_DIR / "queue_worker.py")
