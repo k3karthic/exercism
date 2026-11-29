@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import os
-from collections.abc import AsyncGenerator, AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import Any, override
 
@@ -75,7 +75,7 @@ app.dependency_overrides[get_token_api_key] = require_api_key
 
 
 @asynccontextmanager
-async def _session_scope() -> AsyncIterator[AsyncSession]:
+async def _session_scope() -> AsyncGenerator[AsyncSession]:
     dependency = app.dependency_overrides.get(get_session, get_session)
     session_generator: AsyncGenerator[AsyncSession] = dependency()
     try:
