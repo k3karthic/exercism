@@ -46,7 +46,7 @@ class LockedPackage:
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description=("Flag dependencies in pyproject.toml that have not had a release within the last N days.")
+        description="Flag dependencies in pyproject.toml that have not had a release within the last N days."
     )
     parser.add_argument(
         "--pyproject",
@@ -212,7 +212,7 @@ def flag_stale_dependencies(
         if result.status != "ok" or result.latest_release is None:
             continue
 
-        if result.age_days is not None and result.age_days > max_age_days:
+        if (result.age_days or -1) > max_age_days:
             stale.append(result)
 
     return stale, missing
