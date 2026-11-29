@@ -9,12 +9,7 @@ from typing import Any
 
 import pytest
 
-from test_util import load_module
-
-UDS_DIR = Path(__file__).resolve().parent
-
-server: Any = load_module("uds_server_test", UDS_DIR / "server.py")
-client: Any = load_module("uds_client_test", UDS_DIR / "client.py")
+from unix_domain_sockets import client, server
 
 
 @asynccontextmanager

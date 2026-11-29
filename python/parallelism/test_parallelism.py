@@ -1,22 +1,12 @@
 from __future__ import annotations
 
 import queue as std_queue
-import sys
 from multiprocessing import shared_memory
-from pathlib import Path
-from typing import Any
 
 import pytest
 
-from test_util import load_module
-
-PARALLELISM_DIR = Path(__file__).resolve().parent
-if str(PARALLELISM_DIR) not in sys.path:
-    sys.path.insert(0, str(PARALLELISM_DIR))
-
-
-queue_module: Any = load_module("parallelism_queue_test", PARALLELISM_DIR / "queue_worker.py")
-shared_memory_module: Any = load_module("parallelism_shared_memory_test", PARALLELISM_DIR / "shared_memory_worker.py")
+from parallelism import queue_worker as queue_module
+from parallelism import shared_memory_worker as shared_memory_module
 
 
 class FakeQueue:
