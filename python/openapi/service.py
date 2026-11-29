@@ -229,7 +229,7 @@ async def upload_pet_image(
     return ApiResponse(
         code=200,
         type="unknown",
-        message=(f"Uploaded {len(data)} bytes for pet {pet_id}; metadata={additional_metadata}"),
+        message=f"Uploaded {len(data)} bytes for pet {pet_id}; metadata={additional_metadata}",
     )
 
 

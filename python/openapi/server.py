@@ -128,6 +128,7 @@ class PetstoreApi(BasePetApi, BaseStoreApi):
         async with _session_scope() as session:
             return await get_pet_by_id(session, int(petId))
 
+    # noinspection pep8-naming
     @override
     async def update_pet_with_form(
         self,

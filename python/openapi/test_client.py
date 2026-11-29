@@ -29,7 +29,9 @@ def test_fetch_inventory_configures_and_calls_generated_client(
         def get_inventory(self) -> dict[str, int]:
             return {"available": 3}
 
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(client_driver, "ApiClient", FakeApiClient)
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(client_driver, "StoreApi", FakeStoreApi)
 
     assert client_driver.fetch_inventory("http://localhost:8000", "some-api-key") == {"available": 3}

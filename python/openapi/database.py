@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 from collections.abc import AsyncGenerator
 from datetime import datetime
-from typing import Any, cast
+from typing import Any
 
 from sqlalchemy import (
     JSON,
@@ -32,16 +32,16 @@ class Base(DeclarativeBase):
 class Pet(Base):
     __tablename__ = "pet"
 
-    id: Mapped[int | None] = mapped_column(primary_key=True)  # ty: ignore[unsound-assignment]
-    name: Mapped[str] = mapped_column(nullable=False)  # ty: ignore[unsound-assignment]
+    id: Mapped[int | None] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(nullable=False)
     photo_urls: Mapped[Any] = mapped_column("photo_urls", JSON, nullable=False, default=list)
     category: Mapped[Any | None] = mapped_column(JSON, nullable=True)
     tags: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False, default=list)
-    status: Mapped[str | None] = mapped_column(nullable=True)  # ty: ignore[unsound-assignment]
+    status: Mapped[str | None] = mapped_column(nullable=True)
 
     @classmethod
     async def get(cls, session: AsyncSession, pet_id: int) -> Pet | None:
-        table = cast(Any, cls).__table__
+        table = cls.__table__
         result = await session.execute(select(cls).where(table.c.id == pet_id))
         return result.scalar_one_or_none()
 
@@ -56,7 +56,7 @@ class Pet(Base):
 
     @classmethod
     async def find_by_status(cls, session: AsyncSession, status: str) -> list[Pet]:
-        table = cast(Any, cls).__table__
+        table = cls.__table__
         result = await session.execute(select(cls).where(table.c.status == status))
         return list(result.scalars().all())
 
@@ -71,7 +71,7 @@ class Pet(Base):
 
     @classmethod
     async def inventory(cls, session: AsyncSession) -> dict[str, int]:
-        table = cast(Any, cls).__table__
+        table = cls.__table__
         rows = await session.execute(select(table.c.status, func.count(table.c.id)).group_by(table.c.status))
         return {row[0]: row[1] for row in rows.all() if row[0] is not None}
 
@@ -79,18 +79,16 @@ class Pet(Base):
 class Order(Base):
     __tablename__ = "order"
 
-    id: Mapped[int | None] = mapped_column(primary_key=True)  # ty: ignore[unsound-assignment]
-    pet_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)  # ty: ignore[unsound-assignment]
-    quantity: Mapped[int | None] = mapped_column(Integer, nullable=True)  # ty: ignore[unsound-assignment]
-    ship_date: Mapped[datetime | None] = mapped_column(  # ty: ignore[unsound-assignment]
-        DateTime(timezone=True), nullable=True
-    )
-    status: Mapped[str | None] = mapped_column(String(20), nullable=True)  # ty: ignore[unsound-assignment]
-    complete: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)  # ty: ignore[unsound-assignment]
+    id: Mapped[int | None] = mapped_column(primary_key=True)
+    pet_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    quantity: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    ship_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    status: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    complete: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
     @classmethod
     async def get(cls, session: AsyncSession, order_id: int) -> Order | None:
-        table = cast(Any, cls).__table__
+        table = cls.__table__
         result = await session.execute(select(cls).where(table.c.id == order_id))
         return result.scalar_one_or_none()
 
