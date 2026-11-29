@@ -1,6 +1,11 @@
 from __future__ import annotations
 
+import logging
+import warnings
+
 import pytest
+from opentelemetry.instrumentation.logging.handler import LoggingHandler
+from opentelemetry.sdk._logs.export import InMemoryLogRecordExporter, SimpleLogRecordProcessor  # noqa: PLC2701
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
@@ -12,6 +17,7 @@ from opentelemetry_exercise.service_2_process import Service2
 from opentelemetry_exercise.utils import (
     DEFAULT_MESSAGES,
     TelemetryBundle,
+    configure_telemetry,
 )
 
 
@@ -66,3 +72,38 @@ async def test_service_2_rejects_invalid_number() -> None:
 
     with pytest.raises(ValueError, match="value must be numeric"):
         await service_2.double_number("oops")
+
+
+def test_configure_telemetry_uses_instrumentation_logging_handler() -> None:
+    service_name = "test.logging_handler"
+    service_log = logging.getLogger(service_name)
+    previous_handlers = list(service_log.handlers)
+    telemetry: TelemetryBundle | None = None
+
+    try:
+        with warnings.catch_warnings(record=True) as caught_warnings:
+            warnings.simplefilter("always", DeprecationWarning)
+            telemetry = configure_telemetry(service_name)
+
+        assert telemetry is not None, "TelemetryBundle is None"
+        assert telemetry.logger_provider is not None, "LoggerProvider is None"
+        handler = next(handler for handler in service_log.handlers if handler not in previous_handlers)
+        assert isinstance(handler, LoggingHandler)
+        assert not any("LoggingHandler" in str(warning.message) for warning in caught_warnings)
+
+        exporter = InMemoryLogRecordExporter()
+        telemetry.logger_provider.add_log_record_processor(SimpleLogRecordProcessor(exporter))
+        service_log.info("logging handler test")
+        telemetry.force_flush()
+
+        finished_logs = exporter.get_finished_logs()
+        assert len(finished_logs) == 1
+        assert finished_logs[0].log_record.body == "logging handler test"
+        assert finished_logs[0].resource.attributes["service.name"] == service_name
+        assert finished_logs[0].resource.attributes["service.namespace"] == "python"
+    finally:
+        for handler in service_log.handlers:
+            if handler not in previous_handlers:
+                service_log.removeHandler(handler)
+        if telemetry is not None:
+            telemetry.shutdown()

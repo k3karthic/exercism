@@ -10,7 +10,7 @@ import time
 from collections.abc import Sequence
 from functools import cached_property
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 from opentelemetry import metrics, trace
 from opentelemetry.propagate import inject
@@ -56,7 +56,8 @@ class Service1:
     def latency_histogram(self):
         return self.meter.create_histogram("otel_message_round_trip_ms")
 
-    def _call_service_2(self, value: str) -> DoubleResult:
+    @staticmethod
+    def _call_service_2(value: str) -> DoubleResult:
         """Call service_2 across a subprocess boundary, propagating trace
         context by hand through environment variables.
 
@@ -88,7 +89,7 @@ class Service1:
         result: dict[str, Any] = json.loads(completed.stdout)
         if "error" in result:
             raise ValueError(result["error"])
-        return cast(DoubleResult, result)
+        return result
 
     async def send_numbers_to_service_2(
         self,

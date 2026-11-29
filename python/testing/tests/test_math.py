@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from testing.src.math import average, clamp, sum  # noqa: A004
+from testing.src.math import average, clamp, custom_sum  # noqa: A004
 
 
 def test_clamps_values_into_the_requested_range() -> None:
@@ -20,7 +20,7 @@ def test_clamps_values_into_the_requested_range() -> None:
     ],
 )
 def test_sums_values(values: list[float], expected: float) -> None:
-    assert sum(values) == expected
+    assert custom_sum(values) == expected
 
 
 @pytest.mark.parametrize(

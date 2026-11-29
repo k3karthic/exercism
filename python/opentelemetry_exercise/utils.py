@@ -3,10 +3,11 @@ from __future__ import annotations
 import logging
 import os
 from dataclasses import dataclass
+from importlib.metadata import entry_points
 from typing import Any
 
 from opentelemetry import metrics, trace
-from opentelemetry.sdk._logs import LoggerProvider, LoggingHandler  # noqa: PLC2701
+from opentelemetry.instrumentation.logging.handler import LoggingHandler
 from opentelemetry.sdk._logs.export import BatchLogRecordProcessor  # noqa: PLC2701
 from opentelemetry.sdk.metrics import MeterProvider
 from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
@@ -22,7 +23,7 @@ WorkflowResult = dict[str, list[DoubleResult] | list[FailureResult]]
 
 @dataclass(slots=True)
 class TelemetryBundle:
-    logger_provider: LoggerProvider | None = None
+    logger_provider: Any | None = None
     meter_provider: MeterProvider | None = None
     tracer_provider: TracerProvider | None = None
 
@@ -61,7 +62,10 @@ def configure_telemetry(service_name: str) -> TelemetryBundle:
 
     tracer_provider = TracerProvider(resource=resource)
     meter_readers: list[PeriodicExportingMetricReader] = []
-    logger_provider = LoggerProvider(resource=resource)
+    logger_provider_class = next(
+        iter(entry_points(group="opentelemetry_logger_provider", name="sdk_logger_provider"))
+    ).load()
+    logger_provider = logger_provider_class(resource=resource)
 
     # Only wire up real OTLP exporters when a collector endpoint is
     # configured, so running the sample/tests without a collector doesn't
@@ -103,11 +107,8 @@ def metric_exporter_class(endpoint: str) -> Any:
 
 
 def log_exporter_class(endpoint: str) -> Any:
-    from opentelemetry.exporter.otlp.proto.grpc._log_exporter import (  # noqa: PLC0415, PLC2701
-        OTLPLogExporter,
-    )
-
-    return OTLPLogExporter(endpoint=endpoint, insecure=True)
+    exporter = next(iter(entry_points(group="opentelemetry_logs_exporter", name="otlp_proto_grpc")))
+    return exporter.load()(endpoint=endpoint, insecure=True)
 
 
 def service_logger(service_name: str) -> logging.Logger:

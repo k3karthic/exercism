@@ -52,6 +52,7 @@ class RabbitMQProducer:
         self.queue = queue
 
     def send_messages(self, messages: Iterable[str]) -> None:
+        connection = None
         try:
             connection = pika.BlockingConnection(self._connection_parameters)
 
@@ -65,17 +66,20 @@ class RabbitMQProducer:
                     body=_encode(message),
                 )
         finally:
-            _close_connection(connection)
+            if connection is not None:
+                _close_connection(connection)
 
 
 def ensure_queue(connection_parameters: pika.ConnectionParameters, queue: str) -> None:
+    connection = None
     try:
         connection = pika.BlockingConnection(connection_parameters)
 
         channel = connection.channel()
         channel.queue_declare(queue=queue, durable=True)
     finally:
-        _close_connection(connection)
+        if connection is not None:
+            _close_connection(connection)
 
 
 class RabbitMQConsumer:
@@ -92,6 +96,7 @@ class RabbitMQConsumer:
         doubled_numbers: list[int] = []
         seen_messages = 0
 
+        connection = None
         try:
             connection = pika.BlockingConnection(self._connection_parameters)
 
@@ -136,12 +141,13 @@ class RabbitMQConsumer:
             )
             channel.start_consuming()
         finally:
-            _close_connection(connection)
+            if connection is not None:
+                _close_connection(connection)
 
         return doubled_numbers
 
+    @staticmethod
     def _append_failed_message(
-        self,
         *,
         failed_messages_path: Path,
         raw_value: str,
