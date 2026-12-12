@@ -16,8 +16,7 @@ class RabbitMQConsumer:
         self.queue = queue
 
     @staticmethod
-    def _decode(value: bytes) -> str:
-        return value.decode("utf-8")
+    def _decode(value: bytes) -> str:        return value.decode("utf-8")
 
     def consume_and_double_messages(
         self,
