@@ -25,10 +25,17 @@ make coverage
 Prints a coverage summary with missing lines and writes
 `coverage/coverage-final.json`.
 
+## Outdated Packages
+
+```bash
+make check
+```
+
 ## Lint
 
 ```bash
-make lint
+make ruff
+make ty
 ```
 
 ## Check CVEs

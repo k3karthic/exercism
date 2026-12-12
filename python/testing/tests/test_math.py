@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from testing.src.math import average, clamp, custom_sum  # noqa: A004
+from testing.src.math import average, clamp, custom_sum
 
 
 def test_clamps_values_into_the_requested_range() -> None:

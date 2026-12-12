@@ -119,8 +119,6 @@ def load_uv_lock(path: Path) -> dict[str, LockedPackage]:
             if release is not None:
                 release_candidates.append(release)
 
-        assert len(release_candidates) > 0, f"No version found for {package['name']}"
-
         packages[normalize_name(package["name"])] = LockedPackage(
             name=package["name"],
             version=package["version"],

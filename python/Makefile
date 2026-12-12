@@ -21,10 +21,11 @@ scan:
 vulture:
 	uv run vulture . --exclude .venv,.pytest_cache,.ruff_cache,__pycache__,openapi/generated,openapi/alembic/versions,*_pb2.py,*_pb2_grpc.py
 
+ty:
+	uv run ty check
+
 ruff:
 	uv run ruff check --fix .
 
 complexity:
 	uv run complexipy
-
-lint: ruff complexity
