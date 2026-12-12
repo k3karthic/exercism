@@ -9,10 +9,19 @@ import re
 import tomllib
 from collections.abc import Iterable
 from dataclasses import dataclass
+from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
 from packaging.requirements import InvalidRequirement, Requirement
+
+
+class DependencyStatus(StrEnum):
+    OK = "ok"
+    UNPARSEABLE_REQUIREMENT = "unparseable requirement"
+    DIRECT_REFERENCE_SKIPPED = "direct reference; skipped"
+    MISSING_FROM_LOCK = "missing from uv.lock"
+    MISSING_RELEASE_TIMESTAMP = "missing release timestamp in uv.lock"
 
 
 @dataclass(frozen=True)
@@ -27,7 +36,7 @@ class CheckResult:
     source: str
     latest_version: str | None
     latest_release: dt.datetime | None
-    status: str
+    status: DependencyStatus
 
     @property
     def age_days(self) -> int | None:
@@ -60,6 +69,7 @@ def parse_args() -> argparse.Namespace:
         default=365,
         help="Maximum acceptable age in days for the latest release.",
     )
+
     return parser.parse_args()
 
 
@@ -71,13 +81,16 @@ def load_toml(path: Path) -> dict[str, Any]:
 def parse_timestamp(value: str | None) -> dt.datetime | None:
     if not value:
         return None
+
     parsed = dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
     if parsed.tzinfo is None:
         return parsed.replace(tzinfo=dt.UTC)
+
     return parsed.astimezone(dt.UTC)
 
 
 def normalize_name(name: str) -> str:
+    # Package names are case-insensitive, and runs of '-', '_', and '.' are equivalent.
     return re.sub(r"[-_.]+", "-", name).lower()
 
 
@@ -94,6 +107,7 @@ def load_uv_lock(path: Path) -> dict[str, LockedPackage]:
 
     for package in lock.get("package", []):
         release_candidates: list[dt.datetime] = []
+
         sdist = package.get("sdist")
         if sdist is not None:
             release = parse_timestamp(sdist.get("upload-time"))
@@ -104,6 +118,8 @@ def load_uv_lock(path: Path) -> dict[str, LockedPackage]:
             release = parse_timestamp(wheel.get("upload-time"))
             if release is not None:
                 release_candidates.append(release)
+
+        assert len(release_candidates) > 0, f"No version found for {package['name']}"
 
         packages[normalize_name(package["name"])] = LockedPackage(
             name=package["name"],
@@ -138,62 +154,49 @@ def lookup_locked_package(lock_packages: dict[str, LockedPackage], requirement_n
 
 def check_dependency(
     dependency: Dependency,
-    cache: dict[str, tuple[str | None, dt.datetime | None, str]],
+    cache: dict[str, tuple[str | None, dt.datetime | None, DependencyStatus]],
     lock_packages: dict[str, LockedPackage],
 ) -> CheckResult:
     requirement = parse_requirement(dependency.requirement)
-    if requirement is None:
+    # For packages with external references, it's possible to not have a specific version. e.g. url pointing to git commit
+    if requirement is None or requirement.url:
         return CheckResult(
-            name=dependency.requirement,
+            name=dependency.requirement if requirement is None else requirement.name,
             source=dependency.source,
             latest_version=None,
             latest_release=None,
-            status="unparseable requirement",
-        )
-
-    if requirement.url:
-        return CheckResult(
-            name=requirement.name,
-            source=dependency.source,
-            latest_version=None,
-            latest_release=None,
-            status="direct reference; skipped",
+            status=(
+                DependencyStatus.UNPARSEABLE_REQUIREMENT
+                if requirement is None
+                else DependencyStatus.DIRECT_REFERENCE_SKIPPED
+            ),
         )
 
     normalized_name = normalize_name(requirement.name)
-    if normalized_name in cache:
-        latest_version, latest_release, status = cache[normalized_name]
-        return CheckResult(
-            name=requirement.name,
-            source=dependency.source,
-            latest_version=latest_version,
-            latest_release=latest_release,
-            status=status,
-        )
+    if normalized_name not in cache:
+        locked_package = lookup_locked_package(lock_packages, requirement.name)
+        if locked_package is None:
+            status = DependencyStatus.MISSING_FROM_LOCK
+            cache[normalized_name] = (None, None, status)
+        else:
+            status = (
+                DependencyStatus.OK
+                if locked_package.latest_release is not None
+                else DependencyStatus.MISSING_RELEASE_TIMESTAMP
+            )
+            cache[normalized_name] = (
+                locked_package.version,
+                locked_package.latest_release,
+                status,
+            )
 
-    locked_package = lookup_locked_package(lock_packages, requirement.name)
-    if locked_package is None:
-        status = "missing from uv.lock"
-        cache[normalized_name] = (None, None, status)
-        return CheckResult(
-            name=requirement.name,
-            source=dependency.source,
-            latest_version=None,
-            latest_release=None,
-            status=status,
-        )
+    latest_version, latest_release, status = cache[normalized_name]
 
-    status = "ok" if locked_package.latest_release is not None else "missing release timestamp in uv.lock"
-    cache[normalized_name] = (
-        locked_package.version,
-        locked_package.latest_release,
-        status,
-    )
     return CheckResult(
         name=requirement.name,
         source=dependency.source,
-        latest_version=locked_package.version,
-        latest_release=locked_package.latest_release,
+        latest_version=latest_version,
+        latest_release=latest_release,
         status=status,
     )
 
@@ -205,11 +208,11 @@ def flag_stale_dependencies(
     missing: list[CheckResult] = []
 
     for result in results:
-        if result.status == "missing from uv.lock":
+        if result.status == DependencyStatus.MISSING_FROM_LOCK:
             missing.append(result)
             continue
 
-        if result.status != "ok" or result.latest_release is None:
+        if result.status != DependencyStatus.OK or result.latest_release is None:
             continue
 
         if (result.age_days or -1) > max_age_days:
@@ -235,7 +238,7 @@ def main() -> int:
     lock_packages = load_uv_lock(lock_path)
     dependencies = collect_dependencies(pyproject)
 
-    cache: dict[str, tuple[str | None, dt.datetime | None, str]] = {}
+    cache: dict[str, tuple[str | None, dt.datetime | None, DependencyStatus]] = {}
     results = [check_dependency(dep, cache, lock_packages) for dep in dependencies]
     stale, missing = flag_stale_dependencies(results, args.max_age_days)
 
