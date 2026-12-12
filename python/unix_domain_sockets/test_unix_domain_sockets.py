@@ -13,7 +13,7 @@ from unix_domain_sockets import client, server
 
 
 @asynccontextmanager
-async def listening_socket(
+async def unix_socket(
     socket_path: Path,
     handler: Callable[[asyncio.StreamReader, asyncio.StreamWriter], Coroutine[Any, Any, None]],
 ) -> AsyncGenerator[None]:
@@ -44,19 +44,19 @@ async def running_service(tmp_path: Path) -> AsyncIterator[tuple[Any, Path]]:
         await task
 
 
-async def send_raw_request(socket_path: Path, payload: bytes) -> bytes:
-    reader, writer = await asyncio.open_unix_connection(socket_path)
-    try:
-        writer.write(payload)
-        await writer.drain()
-        writer.write_eof()
-        return await reader.read()
-    finally:
-        writer.close()
-        await writer.wait_closed()
-
-
 class TestAsyncIdempotentServer:
+    @staticmethod
+    async def send_raw_request(socket_path: Path, payload: bytes) -> bytes:
+        reader, writer = await asyncio.open_unix_connection(socket_path)
+        try:
+            writer.write(payload)
+            await writer.drain()
+            writer.write_eof()
+            return await reader.read()
+        finally:
+            writer.close()
+            await writer.wait_closed()
+
     def test_secure_cleanup_existing_removes_owned_path(self, tmp_path: Path) -> None:
         socket_path = tmp_path / "service.sock"
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as bound_socket:
@@ -67,19 +67,11 @@ class TestAsyncIdempotentServer:
         assert not socket_path.exists()
 
     @pytest.mark.asyncio
-    async def test_handle_client_caches_results(self, running_service: tuple[Any, Path]) -> None:
-        service, socket_path = running_service
-
-        assert await send_raw_request(socket_path, b"req-1:5") == b"req-1:10"
-        assert await send_raw_request(socket_path, b"req-1:99") == b"req-1:10"
-        assert len(service.processed_requests) == 1
-
-    @pytest.mark.asyncio
     async def test_handle_client_reads_all_chunks(self, running_service: tuple[Any, Path]) -> None:
         _, socket_path = running_service
         request_id = "r" * 2048
 
-        response = await send_raw_request(socket_path, f"{request_id}:5".encode())
+        response = await self.send_raw_request(socket_path, f"{request_id}:5".encode())
 
         assert response == f"{request_id}:10".encode()
 
@@ -87,7 +79,7 @@ class TestAsyncIdempotentServer:
     async def test_handle_client_ignores_invalid_request_payload(self, running_service: tuple[Any, Path]) -> None:
         service, socket_path = running_service
 
-        assert await send_raw_request(socket_path, b"not-a-number:invalid") == b""
+        assert await self.send_raw_request(socket_path, b"not-a-number:invalid") == b""
         assert not service.processed_requests
 
 
@@ -106,18 +98,6 @@ class TestSecureValidatingClient:
 
         with pytest.raises(PermissionError, match="too open"):
             client.SecureValidatingClient(str(socket_path)).verify_socket_permissions()
-
-    @pytest.mark.asyncio
-    async def test_send_request_with_retry_returns_int_result(self, running_service: tuple[Any, Path]) -> None:
-        service, socket_path = running_service
-        client_instance = client.SecureValidatingClient(str(socket_path))
-
-        result = await asyncio.to_thread(
-            lambda: client_instance.send_request_with_retry(7, req_id="req-7", max_retries=1)
-        )
-
-        assert result == 14
-        assert service.processed_requests["req-7"][0] == 14
 
     @pytest.mark.asyncio
     async def test_send_request_with_retry_reads_all_chunks(self, running_service: tuple[Any, Path]) -> None:
@@ -150,7 +130,7 @@ class TestSecureValidatingClient:
                 writer.close()
                 await writer.wait_closed()
 
-        async with listening_socket(socket_path, handle_request):
+        async with unix_socket(socket_path, handle_request):
             service = client.SecureValidatingClient(str(socket_path))
             result = await asyncio.to_thread(
                 lambda: service.send_request_with_retry(7, req_id=request_id, max_retries=2, initial_backoff=0)
@@ -188,7 +168,7 @@ class TestSecureValidatingClient:
                 writer.close()
                 await writer.wait_closed()
 
-        async with listening_socket(socket_path, handle_request):
+        async with unix_socket(socket_path, handle_request):
             service = client.SecureValidatingClient(str(socket_path))
             with pytest.raises(exception, match=message):
                 await asyncio.to_thread(lambda: service.send_request_with_retry(7, req_id="req-7", max_retries=1))

@@ -8,8 +8,9 @@ REQUEST_TTL_SECONDS = 300
 
 class AsyncIdempotentServer:
     def __init__(self, socket_path):
-        self.socket_path = socket_path
         # Schema: { req_id: (result_value, timestamp) }
+        self.socket_path = socket_path
+
         self.processed_requests = {}
         self.is_running = True
 
@@ -18,6 +19,7 @@ class AsyncIdempotentServer:
             file_stat = os.stat(self.socket_path)
             if file_stat.st_uid != os.getuid():
                 raise PermissionError(f"Security Alert: Socket path '{self.socket_path}' is owned by another user.")
+
             os.remove(self.socket_path)
 
     async def start(self):
@@ -29,6 +31,7 @@ class AsyncIdempotentServer:
 
         try:
             server = await asyncio.start_unix_server(self._handle_client, path=self.socket_path)
+
             os.chmod(self.socket_path, 0o600)
             print(f"[SECURITY] Set safe permissions (0600) on {self.socket_path}")
         except OSError as e:
@@ -47,11 +50,9 @@ class AsyncIdempotentServer:
             finally:
                 self.is_running = False
                 cleanup_task.cancel()
-                if os.path.exists(self.socket_path):
-                    try:
-                        os.remove(self.socket_path)
-                    except PermissionError:
-                        pass
+
+                self._secure_cleanup_existing()
+
                 print("Server shut down cleanly.")
 
     async def _handle_client(self, reader, writer):
@@ -96,8 +97,10 @@ class AsyncIdempotentServer:
                 expired = [
                     req_id for req_id, (_, ts) in self.processed_requests.items() if now - ts > REQUEST_TTL_SECONDS
                 ]
+
                 for req_id in expired:
                     del self.processed_requests[req_id]
+
                 if expired:
                     print(f"[CLEANUP] Purged {len(expired)} expired requests from memory.")
             except asyncio.CancelledError:
